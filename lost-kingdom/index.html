@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lost Kingdom</title>
+  <meta name="claude:search" content="Lost Kingdom é um jogo de ação e aventura 2D em pixel art, visto de cima. O jogador explora três níveis, combate criaturas com uma espada, apanha moedas e artefactos e enfrenta um chefe. Joga-se com teclado ou botões tácteis.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <h1>LOST KINGDOM</h1>
+  <canvas id="jogo" width="800" height="500"></canvas>
+  <p>WASD/setas: andar · Espaço: atacar · E: falar · 1: poção · I: inventário · Esc: pausa · v1.0</p>
+
+  <div id="botoes">
+    <div class="direcoes">
+      <span></span><button data-acao="up" aria-label="Cima">▲</button><span></span>
+      <button data-acao="left" aria-label="Esquerda">◀</button><button data-acao="down" aria-label="Baixo">▼</button><button data-acao="right" aria-label="Direita">▶</button>
+    </div>
+    <div class="acoes">
+      <button data-acao="atacar">Atacar</button><button data-acao="interagir">Falar</button><button data-acao="um">1 Poção</button>
+      <button data-acao="dois">2 Loja</button><button data-acao="inventario">Mochila</button><button data-acao="pausa">Pausa</button>
+    </div>
+  </div>
+
+
+  <script src="js/sounds.js"></script>
+  <script src="js/controls.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

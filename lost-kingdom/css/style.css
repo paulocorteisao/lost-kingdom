@@ -1,0 +1,32 @@
+:root { color-scheme: dark; }
+body {
+  margin: 0;
+  padding: 16px;
+  background: #11170f;
+  color: #d8ddc8;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+h1 { margin: 0; letter-spacing: 0.3em; color: #d9c27a; font-size: 22px; }
+p { margin: 0; color: #98a38a; text-align: center; }
+canvas {
+  width: 100%;
+  max-width: 800px;
+  aspect-ratio: 8 / 5;
+  image-rendering: pixelated;
+  border: 3px solid #4a5340;
+}
+
+/* Botões tácteis: só aparecem em ecrãs de toque */
+#botoes { display: none; width: 100%; max-width: 800px; justify-content: space-between; gap: 8px; }
+.direcoes, .acoes { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; align-content: center; }
+#botoes button {
+  min-width: 48px; height: 46px; font: bold 13px ui-monospace, monospace;
+  background: #2b3425; color: #d8ddc8; border: 2px solid #4a5340; border-radius: 8px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+canvas { touch-action: none; }
+@media (pointer: coarse) { #botoes { display: flex; } }
