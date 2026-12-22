@@ -1,11 +1,4 @@
-// game.js — estado do jogo, níveis, objetos, gravação e ciclo principal
-const canvas = document.getElementById('jogo');
-const ctx = canvas.getContext('2d');
-const ZOOM = 2; // o canvas tem 800x500: vemos 400x250 píxeis do mundo
-const VISTA_LARGURA = canvas.width / ZOOM;
-const VISTA_ALTURA = canvas.height / ZOOM;
-const camara = { x: 0, y: 0 };
-
+// game.js — regras: estado, níveis, objetos, gravação e ciclo principal
 const estado = {
   ecra: 'menu', nivel: 0, tempo: 0, recorde: 0,
   mortos: 0, missaoFeita: false, fala: 0,
@@ -13,9 +6,6 @@ const estado = {
   objetos: [], npc: null,
 };
 
-function limitar(valor, minimo, maximo) {
-  return Math.max(minimo, Math.min(maximo, valor));
-}
 function avisar(t) { estado.aviso = { texto: t, tempo: 2.5 }; }
 
 // ---------- Gravação (LocalStorage) ----------
@@ -69,7 +59,8 @@ function carregarNivel(numero) {
   jogador.direcao = 'down';
   jogador.vida = jogador.vidaMaxima;
   jogador.chave = false;
-  jogador.ataque = jogador.espera = jogador.invulneravel = 0;
+  jogador.ataque = jogador.espera = jogador.invulneravel = jogador.tempoMorte = 0;
+  jogador.aAndar = false;
 
   estado.npc = objeto('npc', nivel.npc.pos);
   estado.objetos = [];
@@ -85,11 +76,12 @@ function carregarNivel(numero) {
 
   for (let i = 0; i < nivel.moedas; i++) estado.objetos.push(objeto('moeda', sortear()));
   inimigos = [];
+  efeitos = [];
   for (const [tipo, quantos] of Object.entries(nivel.inimigos)) {
     for (let i = 0; i < quantos; i++) inimigos.push(criarInimigo(tipo, ...sortear()));
   }
   if (nivel.chefe) inimigos.push(criarInimigo('guardiao', ...nivel.chefe));
-  atualizarCamara();
+  centrarCamara();
 }
 
 function novoJogo() {
@@ -256,6 +248,11 @@ function tratarAcao(acao) {
 // ---------- Atualizar e desenhar ----------
 function atualizar(dt) {
   for (const acao of carregadas.splice(0)) tratarAcao(acao);
+  if (estado.ecra === 'morrer') { // deixa ver a animação antes do ecrã de derrota
+    jogador.tempoMorte += dt;
+    if (jogador.tempoMorte > 1.4) estado.ecra = 'derrota';
+    return;
+  }
   if (estado.ecra !== 'jogo') return;
 
   estado.tempo += dt;
@@ -264,84 +261,12 @@ function atualizar(dt) {
   atualizarInimigos(dt);
   abrirPortas();
   apanharObjetos();
+  atualizarCamara(dt);
   if (jogador.vida <= 0 && estado.ecra === 'jogo') {
-    estado.ecra = 'derrota';
+    estado.ecra = 'morrer';
+    jogador.invulneravel = jogador.ataque = 0;
     SONS.derrota();
   }
-}
-
-function atualizarCamara() {
-  camara.x = Math.round(limitar(jogador.x + 6 - VISTA_LARGURA / 2, 0, COLUNAS * TILE - VISTA_LARGURA));
-  camara.y = Math.round(limitar(jogador.y + 7 - VISTA_ALTURA / 2, 0, LINHAS * TILE - VISTA_ALTURA));
-}
-
-function desenharAgua(tempo) {
-  for (let linha = 0; linha < LINHAS; linha++) {
-    for (let coluna = 0; coluna < COLUNAS; coluna++) {
-      if (MAPA[linha][coluna] !== 'w') continue;
-      const x = coluna * TILE - camara.x, y = linha * TILE - camara.y;
-      const onda = Math.floor(tempo / 250 + coluna * 5 + linha * 3) % 10;
-      pixel(ctx, x + onda, y + 4, 4, 1, '#5c93aa');
-      pixel(ctx, x + 9 - onda, y + 11, 5, 1, '#4a7f98');
-    }
-  }
-}
-
-function desenharObjetos(tempo) {
-  const flutua = Math.round(Math.sin(tempo / 250) * 2);
-  for (const o of estado.objetos) {
-    const x = Math.round(o.x - camara.x), y = Math.round(o.y - camara.y);
-    if (o.tipo === 'moeda') {
-      pixel(ctx, x - 3, y - 4 + flutua, 6, 8, '#b98a1c');
-      pixel(ctx, x - 2, y - 3 + flutua, 4, 6, '#f4c64a');
-    } else if (o.tipo === 'pocao') {
-      pixel(ctx, x - 2, y - 6, 4, 3, '#cfd6da');
-      pixel(ctx, x - 4, y - 3, 8, 8, '#d9443a');
-      pixel(ctx, x - 2, y - 2, 2, 2, '#ff9a90');
-    } else if (o.tipo === 'chave') {
-      pixel(ctx, x - 6, y - 3 + flutua, 6, 6, '#f4c64a');
-      pixel(ctx, x - 4, y - 1 + flutua, 2, 2, '#5a3d10');
-      pixel(ctx, x, y - 1 + flutua, 7, 2, '#f4c64a');
-      pixel(ctx, x + 4, y + 1 + flutua, 2, 3, '#f4c64a');
-    } else if (o.tipo === 'artefacto') {
-      pixel(ctx, x - 7, y - 8 + flutua, 14, 14, '#7ef2ff33');
-      pixel(ctx, x - 2, y - 7 + flutua, 4, 12, '#7ef2ff');
-      pixel(ctx, x - 5, y - 4 + flutua, 10, 6, '#7ef2ff');
-      pixel(ctx, x - 1, y - 4 + flutua, 2, 4, '#fff');
-    } else if (o.tipo === 'portal') {
-      const aberto = !estado.objetos.some((a) => a.tipo === 'artefacto');
-      pixel(ctx, x - 9, y - 14, 18, 22, '#55564f');
-      pixel(ctx, x - 6, y - 11, 12, 19, aberto ? '#8a4fe0' : '#23241f');
-      if (aberto) pixel(ctx, x - 3, y - 7 + flutua, 6, 10, '#d3a8ff');
-    }
-  }
-}
-
-function desenharNPC() {
-  const x = Math.round(estado.npc.x - 6 - camara.x), y = Math.round(estado.npc.y - 8 - camara.y);
-  pixel(ctx, x + 2, y + 13, 8, 2, '#0005');
-  pixel(ctx, x + 2, y + 6, 8, 8, '#6d4a8c');
-  pixel(ctx, x + 3, y + 1, 6, 6, '#e6b185');
-  pixel(ctx, x + 2, y, 8, 2, '#d8d8d0');
-  pixel(ctx, x + 3, y + 6, 6, 3, '#d8d8d0');
-  pixel(ctx, x + 4, y + 3, 1, 1, '#23180f');
-  pixel(ctx, x + 7, y + 3, 1, 1, '#23180f');
-  texto(pertoDoNPC() ? 'E: falar' : '!', x + 6, y - 10, '#ffe58a', 'center');
-}
-
-function desenhar(tempo) {
-  ctx.setTransform(ZOOM, 0, 0, ZOOM, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  atualizarCamara();
-  ctx.drawImage(imagemMapa, -camara.x, -camara.y);
-  desenharAgua(tempo);
-  if (estado.ecra !== 'menu') {
-    desenharObjetos(tempo);
-    desenharNPC();
-    desenharInimigos(ctx, camara);
-    desenharJogador(ctx, camara);
-  }
-  desenharEcra();
 }
 
 let tempoAnterior = 0;

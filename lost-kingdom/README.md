@@ -20,4 +20,4 @@ Abre o `index.html` no navegador.
 
 ## Ficheiros
 `controls` entrada · `sounds` áudio · `map` tiles · `levels` níveis · `player` jogador ·
-`enemies` inimigos · `ui` interface · `game` regras e ciclo · `main` arranque
+`enemies` inimigos · `ui` interface · `render` câmara e camadas · `game` regras e ciclo · `main` arranque

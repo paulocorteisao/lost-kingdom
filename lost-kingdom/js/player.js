@@ -1,12 +1,20 @@
-// player.js — o aventureiro: desenho, movimento e colisões
-// Cada letra do "sprite" é um píxel; o ponto é transparente
-const CORES = {h:'#6b3f22',s:'#e6b185',e:'#23180f',g:'#2f6f5a',d:'#214f41',b:'#4a3020',y:'#d9b44a',c:'#8c2f2f',m:'#cfd6da'};
-const CORPO = {
-  down:['....hhhh....','..hhhhhhhh..','..hhhhhhhh..','..hssssssh..','..sesssses..','..ssssssss..','...cccccc...','..ggggggggm.','.sggggggggm.','.sgyyyyyygy.','...dggggd...','...dddddd...'],
-  up:['....hhhh....','..hhhhhhhh..','..hhhhhhhh..','..hhhhhhhh..','..hhhhhhhh..','..shhhhhhs..','...cccccc...','.mgccccccg..','.mgccccccgs.','.yyccccccgs.','...ccccccd..','...dddddd...'],
-  right:['....hhhh....','...hhhhhhh..','..hhhhhhhh..','..hhhsssss..','..hhhsssess.','..hhssssss..','...cccccc...','..ccggggg...','..ccgggsg...','..ccyyysymmm','...cdgggd...','...dddddd...']
+// player.js — o aventureiro: estado, movimento, colisões e animações
+
+// ---------- Spritesheet ----------
+// assets/characters/heroi.png: quadros de 32x32 píxeis, 4 colunas.
+// Há uma linha por animação e direção; a última linha é a morte.
+const FOLHA_HEROI = new Image();
+FOLHA_HEROI.src = 'assets/characters/heroi.png';
+const QUADRO = 32;
+const DIRECOES = ['down', 'up', 'left', 'right'];
+const ANIMACOES = {
+  parado: { linha: 0, porSegundo: 2.5 },
+  andar: { linha: 4, porSegundo: 9 },
+  ataque: { linha: 8 },
+  dano: { linha: 12, porSegundo: 12 },
+  morte: { linha: 16, porSegundo: 5 },
 };
-const PERNAS = [['...bb..bb...','...bb..bb...'],['...bb..bb...','...bb.......'],['...bb..bb...','...bb..bb...'],['...bb..bb...','.......bb...']];
+const DURACAO_ATAQUE = 0.22;
 
 const jogador = {
   x: 0, y: 0,
@@ -24,6 +32,8 @@ const jogador = {
   espera: 0,               // tempo até poder voltar a atacar
   invulneravel: 0,
   golpe: 0,                // número do golpe (cada inimigo só leva 1 por golpe)
+  relogio: 0,              // conta o tempo para a animação de repouso
+  tempoMorte: 0,
 };
 
 // A colisão usa só a zona dos pés (serve para o jogador e para os inimigos)
@@ -52,7 +62,7 @@ function zonaEspada() {
 
 function atacar() {
   if (jogador.espera > 0) return;
-  jogador.ataque = 0.18;
+  jogador.ataque = DURACAO_ATAQUE;
   jogador.espera = 0.32;
   jogador.golpe++;
   SONS.espada();
@@ -67,6 +77,7 @@ function usarPocao() {
 }
 
 function atualizarJogador(dt) {
+  jogador.relogio += dt;
   jogador.ataque = Math.max(0, jogador.ataque - dt);
   jogador.espera = Math.max(0, jogador.espera - dt);
   jogador.invulneravel = Math.max(0, jogador.invulneravel - dt);
@@ -84,32 +95,35 @@ function atualizarJogador(dt) {
   jogador.tempoAndar += dt;
 }
 
-function desenharSprite(ctx, linhas, x, y, espelhar) {
-  linhas.forEach((linha, j) => {
-    for (let i = 0; i < linha.length; i++) {
-      const cor = CORES[linha[espelhar ? linha.length - 1 - i : i]];
-      if (cor) pixel(ctx, x + i, y + j, 1, 1, cor);
-    }
-  });
+// Decide que animação mostrar e em que quadro (por ordem de prioridade)
+function quadroAtual() {
+  const quadro = (nome, tempo) => Math.floor(tempo * ANIMACOES[nome].porSegundo);
+  if (jogador.vida <= 0) return ['morte', Math.min(3, quadro('morte', jogador.tempoMorte))];
+  if (jogador.invulneravel > 0.7) return ['dano', quadro('dano', 1 - jogador.invulneravel) % 4];
+  if (jogador.ataque > 0) return ['ataque', Math.min(3, Math.floor((1 - jogador.ataque / DURACAO_ATAQUE) * 4))];
+  if (jogador.aAndar) return ['andar', quadro('andar', jogador.tempoAndar) % 4];
+  return ['parado', quadro('parado', jogador.relogio) % 4];
 }
 
 function desenharJogador(ctx, camara) {
   const x = Math.round(jogador.x) - camara.x;
   const y = Math.round(jogador.y) - camara.y;
-  const quadro = jogador.aAndar ? Math.floor(jogador.tempoAndar * 8) % 4 : 0;
-  const balanco = quadro % 2 ? -1 : 0;
-  const esquerda = jogador.direcao === 'left';   // é a imagem da direita ao espelho
+  const [nome, coluna] = quadroAtual();
+  const linha = ANIMACOES[nome].linha + (nome === 'morte' ? 0 : DIRECOES.indexOf(jogador.direcao));
 
-  pixel(ctx, x + 2, y + 13, 8, 2, '#0005');      // sombra
-  if (jogador.ataque > 0) {                      // arco da espada
+  pixel(ctx, x + 1, y + 13, 10, 2, '#0005');     // sombra
+  if (jogador.ataque > 0 && jogador.vida > 0) {  // rasto da espada
     ctx.strokeStyle = ['#e8f0f4', '#8fd8ff', '#ffd45c'][jogador.espada - 1];
     ctx.lineWidth = 2;
     const angulo = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[jogador.direcao];
     ctx.beginPath();
-    ctx.arc(x + 6, y + 8, 15, angulo - 1.1, angulo + 1.1);
+    ctx.arc(x + 6, y + 6, 16, angulo - 1.1, angulo + 1.1);
     ctx.stroke();
   }
-  if (jogador.invulneravel > 0 && Math.floor(jogador.invulneravel * 12) % 2) return; // pisca
-  desenharSprite(ctx, CORPO[esquerda ? 'right' : jogador.direcao], x, y + balanco, esquerda);
-  desenharSprite(ctx, PERNAS[quadro], x, y + 12, esquerda);
+  // depois de sofrer dano, pisca enquanto não pode voltar a ser atingido
+  const invisivel = jogador.vida > 0 && jogador.invulneravel > 0 && jogador.invulneravel <= 0.7 &&
+    Math.floor(jogador.invulneravel * 12) % 2;
+  if (invisivel) return;
+  // os pés ficam na linha 28 do quadro e o centro na coluna 16
+  ctx.drawImage(FOLHA_HEROI, coluna * QUADRO, linha * QUADRO, QUADRO, QUADRO, x - 10, y - 14, QUADRO, QUADRO);
 }

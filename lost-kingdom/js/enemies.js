@@ -1,24 +1,30 @@
 // enemies.js — criaturas: comportamento, dano e desenho
+// Cada folha em assets/enemies/ tem 4 colunas e 5 linhas:
+//   0 direita · 1 esquerda · 2 e 3 flash de dano · 4 morte
+// pes = linha do quadro onde ficam os pés · escala = tamanho para acertar
+function carregarImagem(caminho) {
+  const imagem = new Image();
+  imagem.src = caminho;
+  return imagem;
+}
+
 const TIPOS = {
   slime: {
     vida: 2, dano: 10, velocidade: 28, visao: 70, escala: 1,
-    cores: { a: '#7ad15a', b: '#47913a', e: '#132010' },
-    sprite: ['............', '............', '............', '............', '....aaaa....', '..aaaaaaaa..',
-      '.aaaaaaaaaa.', '.aaeaaaaeaa.', 'aaaeaaaaeaaa', 'aaaaaaaaaaaa', 'abbbbbbbbbba', '.bbbbbbbbbb.'],
+    folha: carregarImagem('assets/enemies/slime.png'), largura: 24, altura: 24, pes: 21, quadrosPorSegundo: 6,
   },
   esqueleto: {
     vida: 4, dano: 16, velocidade: 40, visao: 100, escala: 1,
-    cores: { a: '#e6e2d0', b: '#a8a390', e: '#b3261e' },
-    sprite: ['...aaaaaa...', '..aaaaaaaa..', '..aeeaaeea..', '..aaaaaaaa..', '...abababa..', '....aaaa....',
-      '..bbaaaabb..', '..a.abba.a..', '..a.aaaa.a..', '....bbbb....', '...aa..aa...', '...bb..bb...'],
+    folha: carregarImagem('assets/enemies/esqueleto.png'), largura: 24, altura: 28, pes: 25, quadrosPorSegundo: 8,
   },
   guardiao: {
     vida: 40, dano: 24, velocidade: 34, visao: 150, escala: 2.5,
-    cores: { a: '#8a8d7c', b: '#55584c', e: '#ffb02e' },
-    sprite: ['..b......b..', '..bb....bb..', '...aaaaaa...', '..aeeaaeea..', '..aaaaaaaa..', '.bbaabbaabb.',
-      'aabaaaaaabaa', 'aa.abeeba.aa', 'bb.aaeeaa.bb', '...aaaaaa...', '...aa..aa...', '..bbb..bbb..'],
+    folha: carregarImagem('assets/enemies/guardiao.png'), largura: 48, altura: 48, pes: 44, quadrosPorSegundo: 5,
   },
 };
+
+const DURACAO_MORTE = 0.45;
+let efeitos = []; // criaturas que estão a desaparecer
 
 let inimigos = [];
 
@@ -31,6 +37,8 @@ function criarInimigo(tipo, coluna, linha) {
     relogio: aleatorio() * 2,
     golpeRecebido: 0, ferido: 0, recuoX: 0, recuoY: 0,
     investida: 0,
+    virado: 0,                 // 0 = direita, 1 = esquerda
+    animacao: aleatorio() * 4, // para não se mexerem todos ao mesmo tempo
   };
 }
 
@@ -40,6 +48,8 @@ function centro(inimigo) {
 }
 
 function atualizarInimigos(dt) {
+  for (const efeito of efeitos) efeito.tempo += dt;
+  efeitos = efeitos.filter((e) => e.tempo < DURACAO_MORTE);
   for (const inimigo of inimigos) {
     const tipo = TIPOS[inimigo.tipo];
     const paraX = jogador.x - inimigo.x, paraY = jogador.y - inimigo.y;
@@ -81,6 +91,9 @@ function atualizarInimigos(dt) {
       vy = inimigo.dy * tipo.velocidade * 0.5;
     }
 
+    if (Math.abs(vx) > 1) inimigo.virado = vx < 0 ? 1 : 0;
+    inimigo.animacao += dt * tipo.quadrosPorSegundo;
+
     mover(inimigo, (vx + inimigo.recuoX) * dt, (vy + inimigo.recuoY) * dt);
     inimigo.recuoX *= Math.pow(0.001, dt);
     inimigo.recuoY *= Math.pow(0.001, dt);
@@ -112,23 +125,30 @@ function atualizarInimigos(dt) {
     }
   }
 
-  for (const morto of inimigos.filter((i) => i.vida <= 0)) aoDerrotar(morto);
+  for (const morto of inimigos.filter((i) => i.vida <= 0)) {
+    efeitos.push({ tipo: morto.tipo, x: morto.x, y: morto.y, tempo: 0 });
+    aoDerrotar(morto);
+  }
   inimigos = inimigos.filter((i) => i.vida > 0);
 }
 
-function desenharInimigos(ctx, camara) {
-  for (const inimigo of inimigos) {
-    const tipo = TIPOS[inimigo.tipo];
-    const lado = 12 * tipo.escala;
-    const x = Math.round(inimigo.x + 6 - lado / 2 - camara.x);
-    const y = Math.round(inimigo.y + 14 - lado - camara.y);
-    const brilha = inimigo.ferido > 0 || (inimigo.investida === 1 && Math.floor(inimigo.relogio * 10) % 2);
-    pixel(ctx, x + lado * 0.15, y + lado - 1, lado * 0.7, 2, '#0005');
-    tipo.sprite.forEach((linha, j) => {
-      for (let i = 0; i < 12; i++) {
-        const cor = tipo.cores[linha[i]];
-        if (cor) pixel(ctx, x + i * tipo.escala, y + j * tipo.escala, Math.ceil(tipo.escala), Math.ceil(tipo.escala), brilha ? '#fff' : cor);
-      }
-    });
-  }
+// Recorta um quadro da folha e desenha-o com os pés no sítio certo
+function desenharQuadro(ctx, camara, tipo, quem, coluna, linha) {
+  const { folha, largura, altura, pes } = TIPOS[tipo];
+  const x = Math.round(quem.x + 6 - largura / 2) - camara.x;
+  const y = Math.round(quem.y + 14 - pes) - camara.y;
+  ctx.drawImage(folha, coluna * largura, linha * altura, largura, altura, x, y, largura, altura);
+}
+
+function desenharInimigo(ctx, camara, inimigo) {
+  const tipo = TIPOS[inimigo.tipo];
+  const brilha = inimigo.ferido > 0 || (inimigo.investida === 1 && Math.floor(inimigo.relogio * 10) % 2);
+  const sombra = 12 * tipo.escala;
+  pixel(ctx, Math.round(inimigo.x + 6 - sombra / 2) - camara.x, Math.round(inimigo.y) + 12 - camara.y, sombra, 3, '#0004');
+  desenharQuadro(ctx, camara, inimigo.tipo, inimigo,
+    Math.floor(inimigo.animacao) % 4, inimigo.virado + (brilha ? 2 : 0));
+}
+
+function desenharEfeito(ctx, camara, efeito) {
+  desenharQuadro(ctx, camara, efeito.tipo, efeito, Math.floor(efeito.tempo / DURACAO_MORTE * 4), 4);
 }
