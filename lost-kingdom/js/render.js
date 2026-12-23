@@ -110,6 +110,21 @@ function tapa(o, coisas) {
     c.x > o.x && c.x < o.x + o.imagem.width && c.y > o.y - 2 && c.y < o.base - 6);
 }
 
+// A parte de cima das árvores e arbustos pode deslocar-se um píxel
+function desenharAlto(o, x, y, tempo) {
+  let desvio = 0;
+  if (o.balanca === 'vento') desvio = Math.round(Math.sin(tempo / 900 + o.x * 0.05 + o.y * 0.02) * 0.8);
+  if (o.balanca === 'toque') { // o arbusto abana quando passas por ele
+    const perto = Math.hypot(jogador.x + 6 - (o.x + 8), jogador.y + 11 - (o.base - 5)) < 13;
+    if (perto && jogador.aAndar) desvio = Math.floor(tempo / 60) % 2 ? 2 : -2;
+  }
+  const { width: l, height: a } = o.imagem;
+  if (!desvio) { ctx.drawImage(o.imagem, x, y); return; }
+  const copa = Math.floor(a * 0.6);
+  ctx.drawImage(o.imagem, 0, 0, l, copa, x + desvio, y, l, copa);
+  ctx.drawImage(o.imagem, 0, copa, l, a - copa, x, y + copa, l, a - copa);
+}
+
 // Junta tudo o que tem altura e desenha primeiro o que está mais atrás
 function desenharCamadaDoMundo(tempo) {
   const lista = [];
@@ -121,7 +136,8 @@ function desenharCamadaDoMundo(tempo) {
       base: o.base,
       desenhar() {
         ctx.globalAlpha = tapa(o, coisas) ? 0.45 : 1; // fica transparente
-        ctx.drawImage(o.imagem, x, y);
+        desenharAlto(o, x, y, tempo);
+        if (o.cristal) pixel(ctx, x + 6, y + 2, 4, 4, '#9fffd8');
         ctx.globalAlpha = 1;
       },
     });
@@ -142,8 +158,9 @@ function desenhar(tempo) {
   ctx.drawImage(imagemMapa, -camara.x, -camara.y);
   desenharAgua(tempo);
   desenharCamadaDoMundo(tempo);
+  desenharAtmosfera(tempo);
   if (estado.ecra !== 'menu') {
     texto(pertoDoNPC() ? 'E: falar' : '!', estado.npc.x - camara.x, estado.npc.y - 27 - camara.y, '#ffe58a', 'center');
   }
-  desenharEcra();
+  desenharEcra(tempo);
 }

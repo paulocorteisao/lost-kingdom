@@ -34,6 +34,7 @@ const jogador = {
   golpe: 0,                // número do golpe (cada inimigo só leva 1 por golpe)
   relogio: 0,              // conta o tempo para a animação de repouso
   tempoMorte: 0,
+  proximoPasso: 0,         // tempo até ao próximo som de passo
 };
 
 // A colisão usa só a zona dos pés (serve para o jogador e para os inimigos)
@@ -91,7 +92,15 @@ function atualizarJogador(dt) {
   else jogador.direcao = dy > 0 ? 'down' : 'up';
 
   const passo = jogador.velocidade * dt / Math.hypot(dx, dy);
+  const antesX = jogador.x, antesY = jogador.y;
   mover(jogador, dx * passo, dy * passo);
+
+  // som de passos (só se realmente saiu do sítio)
+  jogador.proximoPasso -= dt;
+  if (jogador.proximoPasso <= 0 && (jogador.x !== antesX || jogador.y !== antesY)) {
+    SONS.passo(MAPA[Math.floor((jogador.y + 12) / TILE)][Math.floor((jogador.x + 6) / TILE)]);
+    jogador.proximoPasso = 0.28;
+  }
   jogador.tempoAndar += dt;
 }
 

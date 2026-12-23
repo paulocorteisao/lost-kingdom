@@ -1,12 +1,27 @@
 // game.js — regras: estado, níveis, objetos, gravação e ciclo principal
 const estado = {
   ecra: 'menu', nivel: 0, tempo: 0, recorde: 0,
-  mortos: 0, missaoFeita: false, fala: 0,
-  aviso: { texto: '', tempo: 0 },
+  mortos: 0, missaoFeita: false, fala: 0, pagina: 0,
+  avisos: [], escuro: 0,
   objetos: [], npc: null,
 };
 
-function avisar(t) { estado.aviso = { texto: t, tempo: 2.5 }; }
+// Mostra uma notificação; se já estiver no ecrã, só renova o tempo
+function avisar(t, icone) {
+  const igual = estado.avisos.find((a) => a.texto === t);
+  if (igual) { igual.tempo = Math.max(igual.tempo, 2.5); return; }
+  estado.avisos.push({ texto: t, icone, tempo: 2.8 });
+  if (estado.avisos.length > 3) estado.avisos.shift();
+}
+
+// As moedas apanhadas de seguida juntam-se numa só notificação
+function avisarMoeda() {
+  const antes = estado.avisos.find((a) => a.moedas);
+  const total = (antes ? antes.moedas : 0) + 1;
+  estado.avisos = estado.avisos.filter((a) => a !== antes);
+  avisar(`+${total} moeda${total > 1 ? 's' : ''}`, 'moeda');
+  estado.avisos[estado.avisos.length - 1].moedas = total;
+}
 
 // ---------- Gravação (LocalStorage) ----------
 const CHAVE_GRAVACAO = 'lost-kingdom';
@@ -50,7 +65,8 @@ function carregarNivel(numero) {
   estado.nivel = numero;
   estado.mortos = 0;
   estado.missaoFeita = false;
-  estado.aviso = { texto: '', tempo: 0 };
+  estado.avisos = [];
+  estado.escuro = 1; // o nível aparece aos poucos
   MAPA = nivel.mapa.slice();
   prepararMapa();
 
@@ -89,7 +105,8 @@ function novoJogo() {
   estado.tempo = 0;
   carregarNivel(0);
   guardar();
-  estado.ecra = 'nivel';
+  estado.pagina = 0;
+  estado.ecra = 'historia';
 }
 
 function continuarJogo() {
@@ -104,7 +121,8 @@ function continuarJogo() {
 }
 
 function vencer() {
-  estado.ecra = 'vitoria';
+  estado.ecra = 'epilogo';
+  estado.pagina = 0;
   const anterior = ler(CHAVE_RECORDE);
   estado.recorde = anterior ? Math.min(anterior, estado.tempo) : estado.tempo;
   escrever(CHAVE_RECORDE, estado.recorde);
@@ -115,10 +133,10 @@ function vencer() {
 // ---------- Regras ----------
 function objetivoAtual() {
   const tem = (tipo) => estado.objetos.some((o) => o.tipo === tipo);
-  if (NIVEIS[estado.nivel].chefe) return tem('artefacto') ? 'Apanha o artefacto!' : 'Derrota o Guardião';
+  if (NIVEIS[estado.nivel].chefe) return tem('artefacto') ? 'Apanha o fragmento!' : 'Derrota o Guardião';
   if (!tem('artefacto')) return 'Entra no portal';
   if (tem('chave')) return 'Encontra a chave';
-  return 'Encontra o artefacto';
+  return 'Encontra o fragmento';
 }
 
 function aoDerrotar(inimigo) {
@@ -135,7 +153,7 @@ function aoDerrotar(inimigo) {
   if (!estado.missaoFeita && estado.mortos >= m.matar) {
     estado.missaoFeita = true;
     jogador.moedas += m.premio;
-    avisar(`Missão concluída: +${m.premio} moedas`);
+    avisar(`Missão concluída: +${m.premio} moedas`, 'moeda');
     SONS.item();
   }
 }
@@ -145,25 +163,23 @@ function apanharObjetos() {
     if (Math.hypot(jogador.x + 6 - o.x, jogador.y + 9 - o.y) > 11) continue;
     if (o.tipo === 'portal') {
       if (estado.objetos.some((x) => x.tipo === 'artefacto')) {
-        if (estado.aviso.tempo <= 0) avisar('O portal está fechado. Falta o artefacto.');
+        avisar('O portal está fechado. Falta o fragmento.');
         continue;
       }
-      carregarNivel(estado.nivel + 1);
-      guardar();
-      estado.ecra = 'nivel';
+      estado.ecra = 'transicao'; // escurece antes de mudar de nível
       return;
     }
     estado.objetos.splice(estado.objetos.indexOf(o), 1);
-    if (o.tipo === 'moeda') { jogador.moedas++; SONS.moeda(); }
-    if (o.tipo === 'pocao') { jogador.pocoes++; avisar('Poção! Tecla 1 para usar'); SONS.item(); }
-    if (o.tipo === 'chave') { jogador.chave = true; avisar('Encontraste a chave!'); SONS.item(); }
+    if (o.tipo === 'moeda') { jogador.moedas++; avisarMoeda(); SONS.moeda(); }
+    if (o.tipo === 'pocao') { jogador.pocoes++; avisar('Poção! Tecla 1 para usar', 'pocao'); SONS.item(); }
+    if (o.tipo === 'chave') { jogador.chave = true; avisar('Encontraste a chave!', 'chave'); SONS.item(); }
     if (o.tipo === 'artefacto') {
       jogador.artefactos++;
       jogador.vidaMaxima += 20;
       jogador.vida = jogador.vidaMaxima;
       SONS.item();
       if (NIVEIS[estado.nivel].chefe) return vencer();
-      avisar('Artefacto! +20 de vida. O portal abriu.');
+      avisar(FRAGMENTOS[estado.nivel], 'fragmento');
     }
   }
 }
@@ -174,7 +190,7 @@ function abrirPortas() {
   const perto = [[c + 1, l], [c - 1, l], [c, l + 1], [c, l - 1]].some(([a, b]) => MAPA[b]?.[a] === 'D');
   if (!perto) return;
   if (!jogador.chave) {
-    if (estado.aviso.tempo <= 0) avisar('Porta trancada. Precisas da chave.');
+    avisar('Porta trancada. Precisas da chave.', 'chave');
     return;
   }
   MAPA = MAPA.map((linha) => linha.replaceAll('D', 's'));
@@ -205,12 +221,19 @@ function comprar(opcao) {
 // ---------- Ações de um só toque ----------
 function tratarAcao(acao) {
   const confirma = acao === 'confirmar' || acao === 'toque';
-  if (acao === 'som') somLigado = !somLigado;
+  if (acao === 'som') alternarSom();
 
   switch (estado.ecra) {
     case 'menu':
       if (acao === 'novo') novoJogo();
       else if (confirma || acao === 'atacar') temGravacao() ? continuarJogo() : novoJogo();
+      break;
+    case 'historia':
+      if (acao === 'pausa') estado.ecra = 'nivel';
+      else if (confirma && ++estado.pagina >= HISTORIA_INICIO.length) estado.ecra = 'nivel';
+      break;
+    case 'epilogo':
+      if (confirma && ++estado.pagina >= HISTORIA_FIM.length) estado.ecra = 'vitoria';
       break;
     case 'nivel':
       if (confirma) estado.ecra = 'jogo';
@@ -248,6 +271,22 @@ function tratarAcao(acao) {
 // ---------- Atualizar e desenhar ----------
 function atualizar(dt) {
   for (const acao of carregadas.splice(0)) tratarAcao(acao);
+  atualizarAudio(estado.ecra === 'menu' ? 0 : estado.nivel);
+  estado.escuro = Math.max(0, estado.escuro - dt / 0.6);
+  if (estado.ecra === 'menu') { // a câmara passeia devagar pela floresta
+    const volta = performance.now() / 9000;
+    colocarCamara((Math.sin(volta) + 1) / 2 * (COLUNAS * TILE - VISTA_LARGURA),
+      (Math.cos(volta * 0.7) + 1) / 2 * (LINHAS * TILE - VISTA_ALTURA));
+  }
+  if (estado.ecra === 'transicao') {
+    estado.escuro += dt / 0.6 + dt / 0.45; // anula o clareamento e escurece
+    if (estado.escuro >= 1) {
+      carregarNivel(estado.nivel + 1);
+      guardar();
+      estado.ecra = 'nivel';
+    }
+    return;
+  }
   if (estado.ecra === 'morrer') { // deixa ver a animação antes do ecrã de derrota
     jogador.tempoMorte += dt;
     if (jogador.tempoMorte > 1.4) estado.ecra = 'derrota';
@@ -256,7 +295,8 @@ function atualizar(dt) {
   if (estado.ecra !== 'jogo') return;
 
   estado.tempo += dt;
-  estado.aviso.tempo -= dt;
+  for (const aviso of estado.avisos) aviso.tempo -= dt;
+  estado.avisos = estado.avisos.filter((a) => a.tempo > 0);
   atualizarJogador(dt);
   atualizarInimigos(dt);
   abrirPortas();

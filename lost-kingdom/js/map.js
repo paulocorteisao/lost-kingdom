@@ -338,13 +338,14 @@ const imagemMapa = document.createElement('canvas');
 imagemMapa.width = COLUNAS * TILE;
 imagemMapa.height = LINHAS * TILE;
 
-function colocar(imagem, coluna, linha, desvio = 0) {
+function colocar(imagem, coluna, linha, desvio = 0, extra = {}) {
   const base = (linha + 1) * TILE;
   objetosAltos.push({
     imagem,
     x: coluna * TILE + Math.round((TILE - imagem.width) / 2) + desvio,
     y: base - imagem.height,
     base,
+    ...extra,            // balanca: mexe com o vento; cristal: brilha
   });
 }
 
@@ -364,10 +365,13 @@ function prepararMapa() {
         const escolhido = modelos[Math.floor(acaso(coluna, linha, 6) * modelos.length)];
         // árvores um pouco desalinhadas, para não formarem uma grelha
         const desvio = letra === 'T' ? Math.floor(acaso(coluna, linha, 7) * 7) - 3 : 0;
-        colocar(escolhido, coluna, linha, desvio);
+        colocar(escolhido, coluna, linha, desvio, {
+          balanca: letra === 'T' ? 'vento' : null,
+          cristal: letra === 'c' && acaso(coluna, linha, 12) < 0.5,
+        });
       } else if (letra === '.' && acaso(coluna, linha, 8) < 0.07) {
         // arbustos: são só decoração, pode-se passar por eles
-        colocar(ARBUSTOS[acaso(coluna, linha, 11) < 0.7 ? 0 : 1], coluna, linha);
+        colocar(ARBUSTOS[acaso(coluna, linha, 11) < 0.7 ? 0 : 1], coluna, linha, 0, { balanca: 'toque' });
       }
     }
   }
